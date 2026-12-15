@@ -3,14 +3,12 @@ package sync
 import (
 	"context"
 	"fmt"
-	"strings"
+	"regexp"
 
 	"github.com/uselagoon/lagoon-opensearch-sync/internal/keycloak"
 	"github.com/uselagoon/lagoon-opensearch-sync/internal/opensearch"
 	"go.uber.org/zap"
 )
-
-const rolemappingIgnorePrefix = "custom_"
 
 // rolesMappingEqual checks the fields Lagoon cares about for functional
 // equality.
@@ -99,12 +97,14 @@ func generateRolesMapping(
 }
 
 // given a map of opensearch rolesmapping, return those that are not reserved,
-// hidden or custom.
+// hidden, custom, or matched by the ignore pattern.
 func filterRolesMapping(rolesmapping map[string]opensearch.RoleMapping,
-	roles map[string]opensearch.Role) map[string]opensearch.RoleMapping {
+	roles map[string]opensearch.Role,
+	ignore *regexp.Regexp,
+) map[string]opensearch.RoleMapping {
 	valid := map[string]opensearch.RoleMapping{}
 	for name, rolemapping := range rolesmapping {
-		if rolemapping.Reserved || rolemapping.Hidden || strings.HasPrefix(name, rolemappingIgnorePrefix) {
+		if rolemapping.Reserved || rolemapping.Hidden || ignoreName(name, ignore) {
 			continue
 		}
 		// for some reason even a "reserved" RoleMapping can have reserved=false,
@@ -130,6 +130,7 @@ func syncRolesMapping(
 	groupProjectsMap map[string][]int,
 	o OpensearchService,
 	dryRun bool,
+	ignore *regexp.Regexp,
 ) {
 	// get rolesmapping from Opensearch
 	existing, err := o.RolesMapping(ctx)
@@ -138,7 +139,7 @@ func syncRolesMapping(
 		return
 	}
 	// ignore non-lagoon rolesmapping
-	existing = filterRolesMapping(existing, roles)
+	existing = filterRolesMapping(existing, roles, ignore)
 	// generate the rolesmapping required by Lagoon
 	required := generateRolesMapping(log, groups, projectNames, groupProjectsMap)
 	// calculate rolesmapping to add/remove

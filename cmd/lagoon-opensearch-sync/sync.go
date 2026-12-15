@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -23,6 +24,7 @@ type SyncCmd struct {
 	Period                      time.Duration `kong:"default='8m',help='Period between synchronisation polls'"`
 	Objects                     []string      `kong:"enum='tenants,roles,rolesmapping,indexpatterns,indextemplates',default='tenants,roles,rolesmapping,indexpatterns,indextemplates',help='Opensearch objects which will be synchronized'"`
 	LegacyIndexPatternDelimiter bool          `kong:"default='false',help='Use the legacy -* index pattern delimiter instead of -_-*'"`
+	IgnoreRolesPattern          string        `kong:"env='IGNORE_ROLES_PATTERN',help='Regular expression matching role and rolesmapping names which the sync will not modify or delete, in addition to the custom_ prefix (e.g. ^(security|audit)_)'"`
 	// lagoon DB client fields
 	APIDBAddress  string `kong:"required,env='API_DB_ADDRESS',help='Lagoon API DB Address (host[:port])'"`
 	APIDBDatabase string `kong:"default='infrastructure',env='API_DB_DATABASE',help='Lagoon API DB Database Name'"`
@@ -48,6 +50,17 @@ func (cmd *SyncCmd) Run(log *zap.Logger) error {
 	// get main process context, which cancels on SIGTERM
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
+	// compile the optional roles ignore pattern
+	var ignoreRoles *regexp.Regexp
+	if cmd.IgnoreRolesPattern != "" {
+		var err error
+		ignoreRoles, err = regexp.Compile(cmd.IgnoreRolesPattern)
+		if err != nil {
+			return fmt.Errorf("couldn't compile ignore roles pattern: %v", err)
+		}
+		log.Info("ignoring roles and rolesmapping matching pattern",
+			zap.String("pattern", cmd.IgnoreRolesPattern))
+	}
 	// init lagoon DB client
 	dbConf := mysql.NewConfig()
 	dbConf.Addr = cmd.APIDBAddress
@@ -91,7 +104,7 @@ func (cmd *SyncCmd) Run(log *zap.Logger) error {
 	// run sync immediately
 	log.Debug("Starting sync")
 	err = sync.Sync(ctx, log, l, k, o, d, cmd.DryRun, cmd.Objects,
-		cmd.LegacyIndexPatternDelimiter)
+		cmd.LegacyIndexPatternDelimiter, ignoreRoles)
 	if err != nil {
 		return err
 	}
@@ -108,7 +121,7 @@ func (cmd *SyncCmd) Run(log *zap.Logger) error {
 		case <-ticker.C:
 			log.Debug("Starting sync")
 			err = sync.Sync(ctx, log, l, k, o, d, cmd.DryRun, cmd.Objects,
-				cmd.LegacyIndexPatternDelimiter)
+				cmd.LegacyIndexPatternDelimiter, ignoreRoles)
 			if err != nil {
 				return err
 			}

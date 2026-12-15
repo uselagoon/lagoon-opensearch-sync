@@ -61,7 +61,14 @@ For debugging commands see `/lagoon-opensearch-sync --help`.
 
 ## Custom roles and role mappings
 
-Custom roles can be manually created when prefixd with `custom_`. In this way, they will be ignored during the sync and not get deleted.
+Custom roles can be manually created when prefixed with `custom_`. In this way, they will be ignored during the sync and not get deleted.
+
+Roles and role mappings with other names can be excluded from the sync by setting a regular expression in `--ignore-roles-pattern` (environment variable `IGNORE_ROLES_PATTERN`).
+Any role or role mapping whose name matches the pattern is neither modified nor deleted.
+The `custom_` prefix is always ignored, whether or not a pattern is set.
+For example, `IGNORE_ROLES_PATTERN='^(security|audit)_'` leaves `security_reader` and `audit_logs` alone.
+
+The pattern uses [Go regular expression syntax](https://pkg.go.dev/regexp/syntax) and matches anywhere in the name unless anchored, so use `^` to match a prefix.
 
 ## Known problems
 

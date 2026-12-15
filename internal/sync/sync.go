@@ -53,9 +53,13 @@ type DashboardsService interface {
 
 // Sync will read the Lagoon state from the LagoonDBService and KeycloakService,
 // and then configure the OpensearchService as required.
+//
+// Roles and rolesmapping whose names match ignoreRoles (if non-nil) are left
+// untouched, in addition to those with the built-in custom_ prefix.
 func Sync(ctx context.Context, log *zap.Logger, l LagoonDBService,
 	k KeycloakService, o OpensearchService, d DashboardsService, dryRun bool,
-	objects []string, legacyIndexPatternDelimiter bool) error {
+	objects []string, legacyIndexPatternDelimiter bool,
+	ignoreRoles *regexp.Regexp) error {
 	// get projects from Lagoon
 	projects, err := l.Projects(ctx)
 	if err != nil {
@@ -115,9 +119,9 @@ func Sync(ctx context.Context, log *zap.Logger, l LagoonDBService,
 			case "tenants":
 				syncTenants(ctx, log, groupsSansGlobal, groupProjectsMap, o, dryRun)
 			case "roles":
-				syncRoles(ctx, log, groups, projectNames, roles, groupProjectsMap, o, dryRun)
+				syncRoles(ctx, log, groups, projectNames, roles, groupProjectsMap, o, dryRun, ignoreRoles)
 			case "rolesmapping":
-				syncRolesMapping(ctx, log, groups, projectNames, roles, groupProjectsMap, o, dryRun)
+				syncRolesMapping(ctx, log, groups, projectNames, roles, groupProjectsMap, o, dryRun, ignoreRoles)
 			case "indexpatterns":
 				syncIndexPatterns(ctx, log, groupsSansGlobal, projectNames, groupProjectsMap,
 					o, d, dryRun, legacyIndexPatternDelimiter)

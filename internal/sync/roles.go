@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/uselagoon/lagoon-opensearch-sync/internal/keycloak"
@@ -10,6 +11,8 @@ import (
 	"go.uber.org/zap"
 )
 
+// roleIgnorePrefix is the name prefix of roles and rolesmapping which are always
+// ignored by the sync.
 const roleIgnorePrefix = "custom_"
 
 // generateIndexPermissionPatterns returns a slice of index pattern strings
@@ -233,13 +236,22 @@ func calculateRoleDiff(existing, required map[string]opensearch.Role) (
 	return toCreate, toDelete
 }
 
+// ignoreName returns true if the given role or rolemapping name has the
+// built-in custom prefix, or matches the optional ignore pattern.
+func ignoreName(name string, ignore *regexp.Regexp) bool {
+	return strings.HasPrefix(name, roleIgnorePrefix) ||
+		(ignore != nil && ignore.MatchString(name))
+}
+
 // given a map of opensearch roles, return those that are not static,
-// reserved or custom.
+// reserved, custom, or matched by the ignore pattern.
 func filterRoles(
-	roles map[string]opensearch.Role) map[string]opensearch.Role {
+	roles map[string]opensearch.Role,
+	ignore *regexp.Regexp,
+) map[string]opensearch.Role {
 	valid := map[string]opensearch.Role{}
 	for name, role := range roles {
-		if role.Static || role.Reserved || strings.HasPrefix(name, roleIgnorePrefix) {
+		if role.Static || role.Reserved || ignoreName(name, ignore) {
 			continue
 		}
 		valid[name] = role
@@ -257,9 +269,10 @@ func syncRoles(
 	groupProjectsMap map[string][]int,
 	o OpensearchService,
 	dryRun bool,
+	ignore *regexp.Regexp,
 ) {
 	// ignore non-lagoon roles
-	existing := filterRoles(roles)
+	existing := filterRoles(roles, ignore)
 	// generate the roles required by Lagoon
 	required := generateRoles(log, groups, projectNames, groupProjectsMap)
 	// calculate roles to add/remove

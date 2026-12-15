@@ -1481,7 +1481,7 @@ func TestFilterRoles(t *testing.T) {
 	}
 	for name, tc := range testCases {
 		t.Run(name, func(tt *testing.T) {
-			filteredRoles := sync.FilterRoles(tc.input)
+			filteredRoles := sync.FilterRoles(tc.input, nil)
 			assert.Equal(tt, tc.expect, filteredRoles, "filteredRoles")
 		})
 	}
