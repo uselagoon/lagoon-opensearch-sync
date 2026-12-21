@@ -48,6 +48,11 @@ func (c *Client) RawGroups(ctx context.Context) ([]byte, error) {
 	return io.ReadAll(res.Body)
 }
 
+// ErrNoGroups is returned when Keycloak returns no groups. This is expected
+// on a fresh Lagoon installation, but may also indicate a permissions issue.
+var ErrNoGroups = errors.New(
+	"empty groups response from Keycloak. Permissions issue?")
+
 // Groups returns all Keycloak Groups including their attributes.
 func (c *Client) Groups(ctx context.Context) ([]Group, error) {
 	data, err := c.RawGroups(ctx)
@@ -60,8 +65,7 @@ func (c *Client) Groups(ctx context.Context) ([]Group, error) {
 	}
 	if len(groups) == 0 {
 		// https://github.com/uselagoon/lagoon-opensearch-sync/issues/150
-		return nil,
-			errors.New("empty groups response from Keycloak. Permissions issue?")
+		return nil, ErrNoGroups
 	}
 	return groups, json.Unmarshal(data, &groups)
 }

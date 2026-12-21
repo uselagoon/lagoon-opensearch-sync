@@ -3,6 +3,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -58,12 +59,12 @@ func Sync(ctx context.Context, log *zap.Logger, l LagoonDBService,
 	objects []string, legacyIndexPatternDelimiter bool) error {
 	// get projects from Lagoon
 	projects, err := l.Projects(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, lagoondb.ErrNoResult) {
 		return fmt.Errorf("couldn't get projects: %v", err)
 	}
 	// get group project membership map from Lagoon
 	groupProjectsMap, err := l.GroupProjectsMap(ctx)
-	if err != nil {
+	if err != nil && !errors.Is(err, lagoondb.ErrNoResult) {
 		return fmt.Errorf("couldn't get group projects map: %v", err)
 	}
 	// https://github.com/uselagoon/lagoon/blob/
@@ -79,6 +80,10 @@ func Sync(ctx context.Context, log *zap.Logger, l LagoonDBService,
 	}
 	// get groups from Keycloak
 	groups, err := k.Groups(ctx)
+	if errors.Is(err, keycloak.ErrNoGroups) && len(projects) == 0 {
+		// fresh Lagoon installation: no projects and no groups yet
+		err = nil
+	}
 	if err != nil {
 		return fmt.Errorf("couldn't get groups: %v", err)
 	}
