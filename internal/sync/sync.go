@@ -80,6 +80,10 @@ func Sync(ctx context.Context, log *zap.Logger, l LagoonDBService,
 	}
 	// get groups from Keycloak
 	groups, err := k.Groups(ctx)
+	if errors.Is(err, keycloak.ErrNoGroups) && len(projects) == 0 {
+		// fresh Lagoon installation: no projects and no groups yet
+		err = nil
+	}
 	if err != nil {
 		return fmt.Errorf("couldn't get groups: %v", err)
 	}
