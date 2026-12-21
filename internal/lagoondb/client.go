@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
 )
 
@@ -52,7 +53,7 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 	SELECT id, name
 	FROM project`)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) || isNoSuchTable(err) {
 			return nil, ErrNoResult
 		}
 		return nil, err
@@ -70,7 +71,7 @@ func (c *Client) GroupProjectsMap(
 	SELECT group_id, project_id
 	FROM kc_group_projects`)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) || isNoSuchTable(err) {
 			return nil, ErrNoResult
 		}
 		return nil, err
@@ -83,4 +84,12 @@ func (c *Client) GroupProjectsMap(
 			append(groupProjectsMap[gpm.GroupID], gpm.ProjectID)
 	}
 	return groupProjectsMap, nil
+}
+
+// isNoSuchTable returns true if err is a MySQL "table doesn't exist" error,
+// which occurs on fresh Lagoon installations before the API has run its
+// database migrations.
+func isNoSuchTable(err error) bool {
+	var myErr *mysql.MySQLError
+	return errors.As(err, &myErr) && myErr.Number == 1146
 }
